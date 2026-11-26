@@ -17,7 +17,7 @@
 | [titan2-boot](https://github.com/Serlk/titan2-boot) | меню загрузки, которое запускается из `boot_a` после стокового загрузчика (LK) |
 | [titan2-twrp](https://github.com/Serlk/titan2-twrp) | TWRP для Titan 2 (нужен один раз, для переразметки) |
 | [titan2-camera](https://github.com/Serlk/titan2-camera) | по желанию: драйверы камер (серия патчей ядра) и патчи libcamera |
-| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | по желанию: отпечаток (серия патчей ядра и userspace); пока не работает |
+| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | по желанию: отпечаток (серия патчей ядра и userspace); в работе |
 | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | по желанию: GNSS с A-GPS (серия патчей ядра и userspace) |
 | [titan2-android](https://github.com/Serlk/titan2-android) | crDroid 16 для Titan 2 — Android-сторона двойной загрузки |
 | [titan2-docs](https://github.com/Serlk/titan2-docs) | эта документация |
@@ -132,13 +132,13 @@ scripts/build-mainline.sh                  # -> out/mainline-build
 
 Камеры, отпечатка и GNSS в titan2-linux нет. Каждая часть живёт в своём репозитории, где её
 ядерная часть — серия патчей поверх ветки `titan2` (`kernel/patches/*.patch`, сделана
-`git format-patch` на коммите `titan2` `50a22e5003dd`) и фрагмент конфига (`kernel/<имя>.config`);
+`git format-patch` на коммите `titan2` `035b459a3c6cc246eff2c9557ec8b0c78a3292a7`) и фрагмент конфига (`kernel/<имя>.config`);
 подробности — в её `kernel/README.md`. Наложите серии на локальную ветку вашего `titan2` и
 передайте фрагменты сборке:
 
 ```sh
 cd linux
-git checkout -b titan2-local titan2           # или базовый коммит: git checkout -b titan2-local 50a22e5003dd
+git checkout -b titan2-local titan2           # или базовый коммит: git checkout -b titan2-local 035b459a3c6cc246eff2c9557ec8b0c78a3292a7
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch
@@ -205,6 +205,11 @@ qemu-user binfmt для aarch64 (например, пакет `qemu-user-static`
 - **Отпечатку и GNSS** нужен ещё `bionic_translation` с патчами из
   `tools/titan2-vendor-runtime/patches/bionic_translation` (см. тамошний README): соберите его из
   aport Alpine с этими патчами и добавьте файлы `.apk` через `EXTRA_APK_DIRS=`, как выше.
+  Нужны все восемь патчей (0001–0008) и `pkgrel=108` (100 + число патчей): пакеты отпечатка и
+  GNSS зависят ровно от `bionic_translation=0_git20260317-r108`.
+- **Android-приложения (ATL)**: `scripts/build-atl.sh` собирает Android Translation Layer с
+  нашими патчами и пакеты его инструментов; шаги — в `tools/atl/README.md` titan2-tools (раздел
+  «Build»). Образ корня берёт их с `ATL=1` (раздел 8).
 - **Mesa**: в Alpine v3.24 нет Mesa с поддержкой Mali-G615 телефона (Valhall v11). Mesa 26.3.0 —
   первый выпуск с G615. `scripts/build-mesa.sh build` собирает её из aport Alpine (закреплённый
   коммит, архив Mesa сверяется с его sha512) с `tools/mesa/APKBUILD.diff` (только panfrost/panvk
@@ -246,6 +251,7 @@ initramfs, все DTB и `/boot/extlinux/extlinux.conf` с пунктом на �
 | `CAMERA=1 CAMERA_DIR=../titan2-camera` | камера: libcamera, PipeWire + WirePlumber, порталы, GNOME Snapshot, qcam (нужны наша libcamera в `LOCAL_REPO` и ядро с серией камеры) |
 | `FP=1 FP_DIR=../titan2-fingerprint` | пакеты отпечатка (нужны они, `titan2-vendor-runtime` и `bionic_translation` в `LOCAL_REPO`) |
 | `GNSS=1 GNSS_DIR=../titan2-gnss` | пакеты GNSS, GeoClue (требования как у `FP=1`) |
+| `ATL=1` | стек Android Translation Layer и его инструменты (нужны в `LOCAL_REPO`, см. раздел 7) |
 | `EXTRA_PKGS="..."` | дополнительные пакеты Alpine; в примере выше — то, что нужно модему, звонкам и звуку |
 | `AUTHORIZED_KEYS=<файл>` | ключи SSH для root (см. раздел 6) |
 | `REUSE=1` | взять уже собранный образ Alpine, пересобрать только `/boot` |

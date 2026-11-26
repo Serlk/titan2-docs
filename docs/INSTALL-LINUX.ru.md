@@ -178,7 +178,10 @@ fastboot reboot
    nmcli device wifi connect "<SSID>" password "<пароль>"
    date                                     # chrony выставит время, когда появится сеть
    ```
-   При следующих загрузках Wi-Fi подключается сам; тогда телефон доступен по SSH и по своему
+   При следующих загрузках Wi-Fi подключается сам. Межсетевой экран (`t2-firewall`, ufw) пускает
+   SSH только по USB; чтобы заходить по SSH и через Wi-Fi, разрешите свою сеть, например
+   `echo 'export T2_FW_SSH_FROM="usb0:172.16.42.0/24 wlan0:<ваша сеть>/24"' >> /etc/conf.d/local`
+   (применяется при каждой загрузке), а сразу: `. /etc/conf.d/local && t2-firewall`. Тогда телефон доступен по SSH и по своему
    адресу в Wi-Fi.
 
 По желанию — интернет для телефона через ПК по USB: телефон отправляет трафик через 172.16.42.2
@@ -359,6 +362,13 @@ scp out/stock-super/vendor/firmware/frsm-spk1.bin root@172.16.42.1:/lib/firmware
 `mmcli -m any --set-allowed-modes=... --set-preferred-mode=...`). VoLTE нужен LTE; IMS
 настраивает плагин.
 
+Две SIM: плагин показывает каждую SIM отдельным модемом (`mmcli -L` выводит два; вместо `-m any`
+указывайте `mmcli -m <n>`). Мобильный интернет остаётся на SIM 1: привяжите к ней профиль
+NetworkManager — `nmcli c modify mobile gsm.sim-id <ICCID SIM 1> connection.interface-name wwan0at0`
+(подробности в `tools/mm-titan2/INSTALL.md`). Перед каждым запуском модема `t2-modem` сверяет
+рабочую копию NVRAM модема (`/var/lib/titan2-modem/rw`) с вашей копией (`ro/`) и откладывает
+известный испорченный файл записей (`T2_MODEM_NVCHECK`, журнал в `/var/log/t2-modem/nvcheck.log`).
+
 ## 11. Рабочий стол
 
 ```sh
@@ -371,8 +381,9 @@ rc-update add t2-niri default; rc-service t2-niri start
 `t2-niri` запускает niri с сессией D-Bus, PipeWire и WirePlumber на экране телефона. Настройки
 niri — в `~/.config/niri/config.kdl`. О клавиатуре: на клавиатуре Titan 2 нет Esc; **Sym**
 приходит в Wayland как `KEY_PROG3` (XKB `XF86Launch3`), **Fn** — как `KEY_PROG4`
-(`XF86Launch4`), назначьте их в композиторе. `T2_GSK_RENDERER=gl` в `/etc/conf.d/t2-niri`
-переводит программы GTK 4 с Vulkan на OpenGL ES, если они ведут себя странно.
+(`XF86Launch4`), назначьте их в композиторе. Программы GTK 4 по умолчанию рисуют через Vulkan
+(panvk); `T2_GSK_RENDERER=gl` в `/etc/conf.d/t2-niri` переводит их на OpenGL ES, если они
+ведут себя странно.
 
 ## 12. По желанию: камера, GNSS, отпечаток
 
@@ -383,9 +394,9 @@ README (как наложить серию, фрагмент конфига, п�
 
 | часть | репозиторий | состояние | что нужно |
 |---|---|---|---|
-| Камеры (задние IMX766 и Hi-847, фронтальная S5KGD1SP) | [titan2-camera](https://github.com/Serlk/titan2-camera) | работает: снимки в GNOME Snapshot / qcam / `cam`, обработка изображения программная; записи видео пока нет | ядро `titan2` + `kernel/patches` репозитория (`git am`) и `kernel/titan2-camera.config` (BUILD-LINUX.ru.md, раздел 5); libcamera из `scripts/build-libcamera.sh` того же репозитория; образ корня с `CAMERA=1`; для фронтального сенсора — его патч прошивки, сделанный из прошивки вашего собственного устройства (не распространяется; см. `kernel/README.md` репозитория) |
+| Камеры (задние IMX766 и Hi-847, фронтальная S5KGD1SP) | [titan2-camera](https://github.com/Serlk/titan2-camera) | работает: снимки в GNOME Snapshot / qcam / `cam`, обработка изображения на GPU; запись видео 1080p30 программным кодером | ядро `titan2` + `kernel/patches` репозитория (`git am`) и `kernel/titan2-camera.config` (BUILD-LINUX.ru.md, раздел 5); libcamera из `scripts/build-libcamera.sh` того же репозитория; образ корня с `CAMERA=1`; для фронтального сенсора — его патч прошивки, сделанный из прошивки вашего собственного устройства (не распространяется; см. `kernel/README.md` репозитория) |
 | GNSS + A-GPS | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | работает: фикс, координаты через GeoClue; данные A-GPS скачиваются при работе; время до первого фикса ещё не замерено | ядро `titan2` + `kernel/patches` репозитория и `kernel/titan2-gnss.config`; vendor-окружение из titan2-tools; демон GNSS и HAL из ваших `vendor_a`/`system_a` |
-| Отпечаток | [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | **пока не работает**: TEE и HAL запускаются, но HAL не реагирует на прерывание касания, палец не определяется | ядро `titan2` + `kernel/patches` репозитория и `kernel/titan2-fingerprint.config`; vendor-окружение; клиент TEE и HAL из ваших стоковых `vendor_a`/`system_a` |
+| Отпечаток | [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | **в работе**: регистрация и распознавание пальца на телефоне работают; демон сеанса/блокировки и стеки PAM для экрана блокировки проверены только на ПК | ядро `titan2` + `kernel/patches` репозитория и `kernel/titan2-fingerprint.config`; vendor-окружение; клиент TEE и HAL из ваших `vendor_a`/`system_a` |
 
 Vendor-окружение (`t2-vendor-setup` из titan2-tools) собирает закрытый каталог
 (`/var/lib/titan2-vendor`) из распакованных разделов раздела 9, например

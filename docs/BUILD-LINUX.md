@@ -17,7 +17,7 @@ otherwise; every script prints its options when you read its header (`sed -n 1,4
 | [titan2-boot](https://github.com/Serlk/titan2-boot) | the boot menu that runs after the stock bootloader (LK) from `boot_a` |
 | [titan2-twrp](https://github.com/Serlk/titan2-twrp) | TWRP recovery for the Titan 2 (needed once, for the repartitioning) |
 | [titan2-camera](https://github.com/Serlk/titan2-camera) | optional: camera drivers (kernel patch series) and libcamera patches |
-| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | optional: fingerprint (kernel patch series and user space); not usable yet |
+| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | optional: fingerprint (kernel patch series and user space); work in progress |
 | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | optional: GNSS with A-GPS (kernel patch series and user space) |
 | [titan2-android](https://github.com/Serlk/titan2-android) | crDroid 16 for the Titan 2, the Android side of the dual boot |
 | [titan2-docs](https://github.com/Serlk/titan2-docs) | this documentation |
@@ -133,13 +133,13 @@ that moment), and give parallel builds their own `O=` directories.
 
 Camera, fingerprint and GNSS are not in titan2-linux. Each lives in its own repository, which
 carries its kernel part as a patch series against the `titan2` branch (`kernel/patches/*.patch`,
-made with `git format-patch` on `titan2` commit `50a22e5003dd`) and a config fragment
+made with `git format-patch` on `titan2` commit `035b459a3c6cc246eff2c9557ec8b0c78a3292a7`) and a config fragment
 (`kernel/<name>.config`); its `kernel/README.md` has the details. Apply the series on a local
 branch of your `titan2` checkout and pass the fragments to the build:
 
 ```sh
 cd linux
-git checkout -b titan2-local titan2           # or the base commit: git checkout -b titan2-local 50a22e5003dd
+git checkout -b titan2-local titan2           # or the base commit: git checkout -b titan2-local 035b459a3c6cc246eff2c9557ec8b0c78a3292a7
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch
@@ -207,6 +207,11 @@ the packages on the phone later.
 - **Fingerprint and GNSS** also need `bionic_translation` with the patches in
   `tools/titan2-vendor-runtime/patches/bionic_translation` (see that README); build it from
   Alpine's aport with these patches and add the `.apk` files with `EXTRA_APK_DIRS=` as above.
+  Use all eight patches (0001–0008) and `pkgrel=108` (100 + the number of patches): the
+  fingerprint and GNSS packages depend on exactly `bionic_translation=0_git20260317-r108`.
+- **Android applications (ATL)**: `scripts/build-atl.sh` builds the Android Translation Layer
+  with our patches and its tool packages; the steps are in titan2-tools `tools/atl/README.md`
+  ("Build"). The root image takes them with `ATL=1` (section 8).
 - **Mesa**: Alpine v3.24 has no Mesa that supports the phone's Mali-G615 (Valhall v11). Mesa
   26.3.0 is the first release with the G615. `scripts/build-mesa.sh build` builds it from
   Alpine's aport (pinned commit, Mesa archive checked against its sha512) with
@@ -248,6 +253,7 @@ Variables:
 | `CAMERA=1 CAMERA_DIR=../titan2-camera` | camera: libcamera, PipeWire + WirePlumber, portals, GNOME Snapshot, qcam (needs our libcamera in `LOCAL_REPO` and a kernel with the camera series) |
 | `FP=1 FP_DIR=../titan2-fingerprint` | fingerprint packages (needs them, `titan2-vendor-runtime` and `bionic_translation` in `LOCAL_REPO`) |
 | `GNSS=1 GNSS_DIR=../titan2-gnss` | GNSS packages, GeoClue (same requirements as `FP=1`) |
+| `ATL=1` | the Android Translation Layer stack and its tools (needs them in `LOCAL_REPO`, see section 7) |
 | `EXTRA_PKGS="..."` | more Alpine packages; the example above adds what the modem, calls and audio need |
 | `AUTHORIZED_KEYS=<file>` | SSH keys for root (see section 6) |
 | `REUSE=1` | keep the already built Alpine image, only redo `/boot` |

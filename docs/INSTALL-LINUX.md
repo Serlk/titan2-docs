@@ -183,7 +183,10 @@ fails), but `fastboot flash linux` finds it. Android now starts from scratch: se
    nmcli device wifi connect "<SSID>" password "<password>"
    date                                     # chrony sets the time once there is a network
    ```
-   Wi-Fi comes back by itself on later boots; the phone is then also reachable over SSH on its
+   Wi-Fi comes back by itself on later boots. The firewall (`t2-firewall`, ufw) lets SSH in only
+   over the USB link; to reach the phone over SSH on Wi-Fi too, allow your own network, e.g.
+   `echo 'export T2_FW_SSH_FROM="usb0:172.16.42.0/24 wlan0:<your LAN>/24"' >> /etc/conf.d/local`
+   (applied at every boot), and now: `. /etc/conf.d/local && t2-firewall`. Then the phone is also reachable over SSH on its
    Wi-Fi address.
 
 Optional, internet for the phone through the PC over USB: the phone routes through 172.16.42.2
@@ -361,6 +364,13 @@ packaged yet and takes some manual steps. The full reference for the ModemManage
 The network preference defaults to 5G/LTE first (`mmcli -m any --set-allowed-modes=... 
 --set-preferred-mode=...` changes it). VoLTE needs LTE; IMS is set up by the plugin.
 
+Both SIMs: the plugin shows each SIM as its own modem (`mmcli -L` lists two; use `mmcli -m <n>`
+instead of `-m any`). Mobile data stays on SIM 1: bind the NetworkManager profile to it with
+`nmcli c modify mobile gsm.sim-id <ICCID of SIM 1> connection.interface-name wwan0at0`
+(details in `tools/mm-titan2/INSTALL.md`). Before every modem start `t2-modem` checks the
+modem's NVRAM working copy (`/var/lib/titan2-modem/rw`) against your copy (`ro/`) and moves a
+known bad record file aside (`T2_MODEM_NVCHECK`, log in `/var/log/t2-modem/nvcheck.log`).
+
 ## 11. Desktop
 
 ```sh
@@ -373,8 +383,9 @@ rc-update add t2-niri default; rc-service t2-niri start
 `t2-niri` starts niri with a D-Bus session, PipeWire and WirePlumber on the phone's screen.
 niri's configuration is in `~/.config/niri/config.kdl`. Keyboard notes: the Titan 2 keyboard has
 no Esc key; **Sym** reaches Wayland as `KEY_PROG3` (XKB `XF86Launch3`) and **Fn** as
-`KEY_PROG4` (`XF86Launch4`), so bind them in your compositor. `T2_GSK_RENDERER=gl` in
-`/etc/conf.d/t2-niri` makes GTK 4 programs use OpenGL ES instead of Vulkan if they misbehave.
+`KEY_PROG4` (`XF86Launch4`), so bind them in your compositor. GTK 4 programs render with Vulkan
+(panvk) by default; `T2_GSK_RENDERER=gl` in `/etc/conf.d/t2-niri` makes them use OpenGL ES
+instead if they misbehave.
 
 ## 12. Optional: camera, GNSS, fingerprint
 
@@ -386,9 +397,9 @@ or images.
 
 | part | repository | state | what you need |
 |---|---|---|---|
-| Cameras (rear IMX766 and Hi-847, front S5KGD1SP) | [titan2-camera](https://github.com/Serlk/titan2-camera) | works: photos with GNOME Snapshot / qcam / `cam`, software image processing; no video recording yet | kernel `titan2` + the repository's `kernel/patches` (`git am`) and `kernel/titan2-camera.config` (BUILD-LINUX.md section 5); libcamera from that repository's `scripts/build-libcamera.sh`; root image with `CAMERA=1`; for the front sensor its firmware patch made from your own device's firmware (not distributed; see the repository's `kernel/README.md`) |
+| Cameras (rear IMX766 and Hi-847, front S5KGD1SP) | [titan2-camera](https://github.com/Serlk/titan2-camera) | works: photos with GNOME Snapshot / qcam / `cam`, image processing on the GPU; video recording 1080p30 with the software encoder | kernel `titan2` + the repository's `kernel/patches` (`git am`) and `kernel/titan2-camera.config` (BUILD-LINUX.md section 5); libcamera from that repository's `scripts/build-libcamera.sh`; root image with `CAMERA=1`; for the front sensor its firmware patch made from your own device's firmware (not distributed; see the repository's `kernel/README.md`) |
 | GNSS + A-GPS | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | works: fix, position through GeoClue; A-GPS data downloaded at run time; time to first fix not measured yet | kernel `titan2` + the repository's `kernel/patches` and `kernel/titan2-gnss.config`; the vendor runtime from titan2-tools; the GNSS daemon and HAL from your own `vendor_a`/`system_a` |
-| Fingerprint | [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | **not usable yet**: the TEE and the HAL start, but the HAL does not react to the touch interrupt, so no finger is detected | kernel `titan2` + the repository's `kernel/patches` and `kernel/titan2-fingerprint.config`; the vendor runtime; the TEE client and HAL from your own stock `vendor_a`/`system_a` |
+| Fingerprint | [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | **work in progress**: enrollment and matching work on the phone; the session/lockout daemon and the PAM lock-screen stacks are tested on a PC only | kernel `titan2` + the repository's `kernel/patches` and `kernel/titan2-fingerprint.config`; the vendor runtime; the TEE client and HAL from your own `vendor_a`/`system_a` |
 
 The vendor runtime (`t2-vendor-setup`, from titan2-tools) builds a private directory
 (`/var/lib/titan2-vendor`) out of the extracted partitions of section 9, for example
