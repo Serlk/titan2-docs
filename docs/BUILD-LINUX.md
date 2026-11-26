@@ -137,6 +137,7 @@ Device tree variants (one menu entry each):
 | `mt6878-unihertz-titan2-all-fb.dtb` (`all-fb`) | the same, but the display stays on the bootloader's framebuffer (simplefb). Fallback when the screen stays black. |
 | `mt6878-unihertz-titan2.dtb` (`full`) | the base: framebuffer display, keyboard, touch, buttons, storage, USB, PMIC, fuel gauge. No radio, no GPU. The safest entry. |
 | `-all-iommu` | development, only with the camera series: the display behind the IOMMU. Shows garbage, do not use. |
+| `-raw` | only with the camera series: the hardware ISP path (RAW/YUV engines) for the main camera. Since 2026-11-27 `all` carries it itself; `-raw` is the same as `all` and stays as an alias. |
 | `-drm`, `-gpu`, `-wifi`, `-modem`, `-audio`, `-pd`, `-dvfs`, `-idle`, `-jpeg`, `-charger-*` | single-subsystem test variants for development |
 
 Do not edit the kernel tree while a build runs (the container builds whatever is on disk at
