@@ -37,7 +37,7 @@ v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Andro
 |---|---|---|
 | Main display | **Works** | 1440x1440 command-mode DSI panel with mediatek-drm, backlight, on/off (DPMS). The display now works behind the IOMMU from the first frame and the display power domain is switched off in sleep, with the picture back after waking; `all-fb` keeps the bootloader framebuffer as a fallback |
 | GPU | **Works** | Mali-G615 with panthor; hardware rendering (OpenGL ES with panfrost, Vulkan with panvk) needs our Mesa 26.3 build from titan2-tools (`scripts/build-mesa.sh`; 26.3 is the first Mesa release with this GPU); without it, CPU rendering (llvmpipe). Smoother frames by default: a GPU frequency floor, in-fences for niri (`syncobj`), GTK 4 on Vulkan (panvk) with OpenGL ES as the fallback |
-| Keyboard, touchscreen, keyboard touchpad | **Works** | Sym and Fn reach Wayland as KEY_PROG3/KEY_PROG4; no Esc key on the hardware. Keyboard backlight: LED `white:kbd_backlight` (brightness 0-100, 0 switches the PWM and its clocks off) |
+| Keyboard, touchscreen, keyboard touchpad | **Works** | The touchscreen is multitouch since 2026-11-27: two and more fingers at once, pinch works (before, only one contact was reported). Sym and Fn reach Wayland as KEY_PROG3/KEY_PROG4; no Esc key on the hardware. Keyboard backlight: LED `white:kbd_backlight` (brightness 0-100, 0 switches the PWM and its clocks off) |
 | Buttons, vibration | **Works** | power, volume, side keys; vibration motor |
 | Loudspeaker, earpiece, microphone | **Works** | loudspeaker needs `frsm-spk1.bin` from your phone (INSTALL-LINUX.md section 9); earpiece and microphone are used in calls |
 | Headset over USB-C | **Not yet** | |
