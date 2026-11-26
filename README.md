@@ -83,7 +83,7 @@ Hardware:
 | [titan2-twrp](https://github.com/Serlk/titan2-twrp) | TWRP recovery for the Titan 2 |
 | [titan2-camera](https://github.com/Serlk/titan2-camera) | optional: camera drivers and libcamera support |
 | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | optional: GNSS and A-GPS |
-| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | optional: fingerprint (not working yet) |
+| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | optional: fingerprint (partly: enrollment and matching work, see STATUS) |
 | [titan2-android](https://github.com/Serlk/titan2-android) | crDroid 16 (Android) for the Titan 2 |
 
 ## Warning

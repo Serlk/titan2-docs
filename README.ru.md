@@ -85,7 +85,7 @@ Dimensity 7300): как его собрать, как поставить ряд�
 | [titan2-twrp](https://github.com/Serlk/titan2-twrp) | TWRP для Titan 2 |
 | [titan2-camera](https://github.com/Serlk/titan2-camera) | по желанию: драйверы камер и поддержка в libcamera |
 | [titan2-gnss](https://github.com/Serlk/titan2-gnss) | по желанию: GNSS и A-GPS |
-| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | по желанию: отпечаток (пока не работает) |
+| [titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint) | по желанию: отпечаток (частично: регистрация и распознавание работают, см. STATUS) |
 | [titan2-android](https://github.com/Serlk/titan2-android) | crDroid 16 (Android) для Titan 2 |
 
 ## Предупреждение

@@ -34,16 +34,20 @@ What you end up with:
 ## 2. Host requirements
 
 - A Linux PC (x86_64) with **Docker** (the kernel build, the image tools and the package
-  builds all run in containers). The package builds run aarch64 in emulation: our aports and
-  Mesa in `alpine` arm64 containers, which need qemu-user binfmt support for aarch64 (e.g. the
-  `qemu-user-static` package; an arm64 PC needs nothing extra), libcamera with host kernel 6.7
-  or newer.
+  builds all run in containers). The package builds run aarch64 in emulation: our aports, the
+  Android Translation Layer and libcamera register qemu-aarch64 in a private binfmt_misc of a
+  user namespace inside their container (host kernel 6.7 or newer, nothing to install or
+  register on the PC); only Mesa runs in an `alpine` arm64 container (`docker --platform
+  linux/arm64`), which needs qemu-user binfmt support for aarch64 on the PC (e.g. the
+  `qemu-user-static` package; an arm64 PC needs nothing extra).
 - `git`, `ssh`, `adb` and `fastboot` (Android platform-tools), `img2simg` (android-tools, makes
   the sparse `linux.img`), `e2fsprogs` (`e2fsck` for the root image, `debugfs` for the factory
   files), and for the optional factory-file extraction `lpunpack` (android-tools) and
   `erofs-utils` (`fsck.erofs`).
-- Disk space: about **30 GB** for the kernel (toolchain 3.5 GB, sources, build tree about
-  8 GB) and the root image (about 4 GB); about **60 GB** with the Mesa and libcamera builds.
+- Disk space: about **30 GB** for the kernel (toolchain: the LLVM 21.1.8 archive is 2.0 GB and
+  11 GB unpacked, the archive can be deleted afterwards; AOSP clang r574158 3.4 GB; sources,
+  build tree about 8 GB) and the root image (about 4 GB); about **60 GB** with the Mesa and
+  libcamera builds.
 - Time: the kernel takes 20-60 minutes (`JOBS=4` by default); Mesa takes hours in emulation.
 
 ## 3. Sources
@@ -92,15 +96,24 @@ echo "b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b  toolchai
 mkdir -p toolchains/llvm-21.1.8
 tar -xJf toolchains/LLVM-21.1.8-Linux-X64.tar.xz -C toolchains/llvm-21.1.8 --strip-components=1
 toolchains/llvm-21.1.8/bin/clang --version        # clang version 21.1.8
-export CLANG_DIR=$PWD/toolchains/llvm-21.1.8      # for scripts/build-mainline.sh
+export CLANG_DIR=$PWD/toolchains/llvm-21.1.8      # every script below takes it
 docker build -t titan2-kbuild docker/             # the build container used by every script
-make -C tools CC=$CLANG_DIR/bin/clang             # small static helpers
+# small static helpers, built in that container
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -v "$CLANG_DIR:/clang:ro" titan2-kbuild \
+    make -C /work/tools CC=/clang/bin/clang
 ```
 
-The GitHub LLVM release uses the system `libxml2.so.2`: the container has it (docker/Dockerfile); for
-`make -C tools` on the PC itself install the `libxml2` package. If you already have the AOSP prebuilt **clang r574158** (what we build with; it is self-contained and
-needs no `libxml2`), put it into `toolchains/clang-r574158`, then `CLANG_DIR` is not needed. That version
-is no longer on the `main` branch of AOSP `prebuilts/clang`, so download the GitHub LLVM release instead.
+`CLANG_DIR` is read by `scripts/build-mainline.sh`, `scripts/make-bootmenu.sh`,
+`scripts/test-bootmenu-qemu.sh`, `tools/initramfs/build.sh` and `tools/mm-titan2/build-aarch64.sh`
+(keep it exported in the shell you build in). `ld.lld` of the GitHub LLVM release needs the
+system's `libxml2.so.2`. The scripts above run the compiler in the titan2-kbuild container,
+which has it (docker/Dockerfile), so the PC needs nothing for them. Only the builds that run on
+the PC itself need it there: `tools/mm-titan2/build-aarch64.sh` and the cross-build notes in the
+READMEs of `tools/modemd`, `tools/powerd`, `tools/speechd` (Debian/Ubuntu: `libxml2`; Arch Linux:
+`libxml2-legacy`, its `libxml2` has only `libxml2.so.16`). If you already have the AOSP prebuilt
+**clang r574158** (what we build with; it is self-contained and needs no `libxml2`), put it into
+`toolchains/clang-r574158`, then `CLANG_DIR` is not needed. That version is no longer on the
+`main` branch of AOSP `prebuilts/clang`, so download the GitHub LLVM release instead.
 
 ## 5. The kernel
 
@@ -140,6 +153,9 @@ branch of your `titan2` checkout and pass the fragments to the build:
 ```sh
 cd linux
 git checkout -b titan2-local titan2           # or the base commit: git checkout -b titan2-local 8c61a1b594a6f01c75efd5f8c4318f8ec416ae62
+# git am records a committer: if git has no identity on this PC yet, set one for this tree
+git config user.email >/dev/null || git config user.email builder@localhost
+git config user.name >/dev/null || git config user.name "titan2 builder"
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch
@@ -176,52 +192,65 @@ too). Always pass a key.
 ## 7. Packages: your own apk repository (optional)
 
 Packages that are not in Alpine v3.24 are built into your own signed apk repository
-`out/t2-repo`, which the root image build takes as `LOCAL_REPO`:
+`out/t2-repo`, which the root image build takes as `LOCAL_REPO`. The order matters: each package
+is built against the ones built before it.
 
 ```sh
 scripts/t2-repo.sh keygen                  # once: out/t2-repo-keys/t2-repo.rsa(.pub); keep it
 make -C ../titan2-fingerprint dist; make -C ../titan2-gnss dist     # their source archives
-scripts/t2-repo.sh aport tools/aports/titan2-vendor-runtime \
+scripts/t2-repo.sh aport bionic_translation tools/aports/titan2-vendor-runtime \
+    tools/aports/titan2-sensors \
     ../titan2-fingerprint/aports/titan2-fingerprint \
-    ../titan2-gnss/aports/titan2-gnss ../titan2-gnss/aports/titan2-epo   # -> out/t2-packages
+    ../titan2-gnss/aports/titan2-gnss ../titan2-gnss/aports/titan2-epo
+                                           # -> out/atl/packages/aports/aarch64 (about 10 minutes)
 scripts/build-mesa.sh build                # Mesa 26.3 for the GPU (hours) -> out/t2-packages
 scripts/t2-repo.sh build                   # one signed index -> out/t2-repo
 scripts/t2-repo.sh list
 ```
 
-`aport` builds aarch64 packages in an `alpine` arm64 container, so the PC needs qemu-user binfmt
-support for aarch64 (e.g. the `qemu-user-static` package of your distribution). The image
-trusts the public key `out/t2-repo/t2-repo.rsa.pub`; keep the key pair if you want to update
-the packages on the phone later.
+`aport` builds aarch64 packages with `scripts/build-atl.sh build`, under emulation in an
+`alpine:3.24` container (host kernel 6.7 or newer, see section 2), signed with your key.
+`bionic_translation` is Alpine's aport at the pinned commit with our patches 0001–0008 from
+`tools/titan2-vendor-runtime/patches/bionic_translation`; the script raises its pkgrel to 108,
+the exact version (`0_git20260317-r108`) titan2-vendor-runtime, titan2-fingerprint and
+titan2-gnss depend on. The sha512 of the local source archives is written into the APKBUILDs as
+they are built (by hand that is `abuild checksum`). Leave out the lines of the parts you do not
+want; `titan2-sensors` (the sensor hub calibration, tools/sensors) is useful for everyone, and
+the root image installs it whenever `LOCAL_REPO` has it.
+
+`scripts/t2-repo.sh build` makes a new index from scratch on every call. It takes
+`out/t2-packages`, `out/atl/packages/aports/aarch64` and `out/libcamera/packages/aports/aarch64`
+by default; any other directory goes into `EXTRA_APK_DIRS`, and all of them in the same call. Run
+it again after every package build. The image trusts the public key
+`out/t2-repo/t2-repo.rsa.pub`; keep the key pair if you want to update the packages on the phone
+later.
 
 - **Camera**: titan2-camera's `scripts/build-libcamera.sh build` builds the patched libcamera
   (hours in emulation, host kernel 6.7 or newer). Sign it with the same key and put the output
-  inside titan2-tools so that `t2-repo.sh build` can index it:
+  inside titan2-tools, where `t2-repo.sh build` finds it:
 
   ```sh
   (cd ../titan2-camera && TITAN2_TOOLS=../titan2-tools KEYS=../titan2-tools/out/t2-repo-keys \
       OUT=../titan2-tools/out/libcamera scripts/build-libcamera.sh build)
-  EXTRA_APK_DIRS=out/libcamera/packages/aports/aarch64 scripts/t2-repo.sh build
+  scripts/t2-repo.sh build
   ```
 
-- **Fingerprint and GNSS** also need `bionic_translation` with the patches in
-  `tools/titan2-vendor-runtime/patches/bionic_translation` (see that README); build it from
-  Alpine's aport with these patches and add the `.apk` files with `EXTRA_APK_DIRS=` as above.
-  Use all eight patches (0001–0008) and `pkgrel=108` (100 + the number of patches): the
-  fingerprint and GNSS packages depend on exactly `bionic_translation=0_git20260317-r108`.
+- **Fingerprint and GNSS** need `titan2-vendor-runtime` and the patched `bionic_translation`:
+  both are in the `aport` line above, before them.
 - **Android applications (ATL)**: `scripts/build-atl.sh` builds the Android Translation Layer
-  with our patches and its tool packages; the steps are in titan2-tools `tools/atl/README.md`
-  ("Build"). The root image takes them with `ATL=1` (section 8).
+  with our patches and its tool packages, signed with the same key; the steps are in titan2-tools
+  `tools/atl/README.md` ("Build"). The root image takes them with `ATL=1` (section 8).
 - **Mesa**: Alpine v3.24 has no Mesa that supports the phone's Mali-G615 (Valhall v11). Mesa
   26.3.0 is the first release with the G615. `scripts/build-mesa.sh build` builds it from
   Alpine's aport (pinned commit, Mesa archive checked against its sha512) with
   `tools/mesa/APKBUILD.diff` (panfrost/panvk plus the software fallback only) and
-  `patches/mesa/*.patch`, in an `alpine:3.24` arm64 container: several hours under emulation and
-  about 25 GB of disk. The packages are signed with your `out/t2-repo-keys/t2-repo.rsa` (created
-  if it does not exist) and copied to `out/t2-packages/aarch64`, so `t2-repo.sh build` indexes
-  them; the image build then upgrades the Mesa packages from `LOCAL_REPO`. Without this step the
-  desktop renders on the CPU (llvmpipe). `scripts/build-mesa.sh fetch` only downloads and
-  prepares the sources, to check them first.
+  `patches/mesa/*.patch`, in an arm64 container (a local image `titan2-alpine-arm64:3.24` made
+  from `alpine:3.24`; the `alpine:3.24` tag itself stays your PC's own): several hours under
+  emulation and about 25 GB of disk. The packages are signed with your
+  `out/t2-repo-keys/t2-repo.rsa` (created if it does not exist) and copied to
+  `out/t2-packages/aarch64`, so `t2-repo.sh build` indexes them; the image build then upgrades the
+  Mesa packages from `LOCAL_REPO`. Without this step the desktop renders on the CPU (llvmpipe).
+  `scripts/build-mesa.sh fetch` only downloads and prepares the sources, to check them first.
 
 ## 8. The root file system (`linux.img`)
 
@@ -246,14 +275,15 @@ Variables:
 |---|---|
 | `KO=out/mainline-build` | the kernel build to install |
 | `SIZE=8G` | size of the ext4 before it is grown to the whole partition on the phone |
-| `VARIANTS="all all-fb full"` | which DT variants get an entry, in menu order (default: `all`, `all-fb`, `full`, then the other built ones) |
+| `VARIANTS="all all-fb full"` | which DT variants get an entry, in menu order (default: `all`, `all-fb`, `full`, then the other built ones). The "Linux partition" list of the menu shows the first 24 entries (menus older than 2026-11-12: 12); a kernel with every series has more than 20 variants, so keep the useful ones first (the default order does) or list only those |
 | `DEFAULT=all` | the default entry of `/boot/extlinux/extlinux.conf` (labels are the variant names) |
 | `GFX=1` (default) | graphics: niri, foot, alacritty, rofi, Xwayland bridge, weston/cage for tests, iio-sensor-proxy, BlueZ |
 | `LOCAL_REPO=out/t2-repo` | your package repository; its Mesa (and with `CAMERA=1` libcamera) replace Alpine's |
 | `CAMERA=1 CAMERA_DIR=../titan2-camera` | camera: libcamera, PipeWire + WirePlumber, portals, GNOME Snapshot, qcam (needs our libcamera in `LOCAL_REPO` and a kernel with the camera series) |
-| `FP=1 FP_DIR=../titan2-fingerprint` | fingerprint packages (needs them, `titan2-vendor-runtime` and `bionic_translation` in `LOCAL_REPO`) |
+| `FP=1 FP_DIR=../titan2-fingerprint` | fingerprint packages (needs them, `titan2-vendor-runtime` and `bionic_translation` in `LOCAL_REPO`). The lock-screen PAM subpackage `titan2-fingerprint-pam` is not installed by `FP=1`: it replaces `/etc/pam.d/passwd` and is meant for a lock screen that uses it; add it with `EXTRA_PKGS=titan2-fingerprint-pam` |
 | `GNSS=1 GNSS_DIR=../titan2-gnss` | GNSS packages, GeoClue (same requirements as `FP=1`) |
 | `ATL=1` | the Android Translation Layer stack and its tools (needs them in `LOCAL_REPO`, see section 7) |
+| `SENSORS=0` | without `titan2-sensors`, which is otherwise installed when `LOCAL_REPO` has it |
 | `EXTRA_PKGS="..."` | more Alpine packages; the example above adds what the modem, calls and audio need |
 | `AUTHORIZED_KEYS=<file>` | SSH keys for root (see section 6) |
 | `REUSE=1` | keep the already built Alpine image, only redo `/boot` |
@@ -299,6 +329,7 @@ reader), Fastboot, Recovery, Reboot.
 | `NO_LINUX=1` | a menu with Android only |
 | `CMDLINE` | kernel command line of the fallback entries |
 | `OUT=out/bootmenu` | output directory |
+| `CLANG_DIR` | the toolchain of section 4 (the menu is built in the titan2-kbuild container) |
 
 Recovery (TWRP), power-off charging and the alarm boot never show the menu and always start
 Android's kernel, so they do not depend on anything Linux-side.
@@ -322,11 +353,23 @@ tests. The installation of the modem stack on the phone is in
 
 ## 11. Tests without the phone
 
+These run without the phone, but two of them need files that come from it or from earlier
+steps:
+
 ```sh
 scripts/test-gpt-carve.sh           # the repartitioning on an image with the Titan 2 GPT layout
-scripts/test-bootmenu-qemu.sh       # the boot menu in qemu (Android, Linux, recovery, disk entries)
+ANDROID_BOOT=backup/<date>-pre-linux/boot_a.img LK_FDT=<LK FDT of your phone> \
+    scripts/test-bootmenu-qemu.sh   # the boot menu in qemu (Android, Linux, recovery, disk entries)
+tools/netroot/qemu/run.sh           # an Alpine image for qemu (out/netroot/qemu-rootfs.img)
 tools/initramfs/qemu/diskroot.sh    # root on a partition, the read-only lock, write attempts as root
 ```
+
+`test-bootmenu-qemu.sh` needs your Android `boot_a` image (the backup of INSTALL-LINUX.md step 2)
+and the FDT that LK hands to the kernel (`/sys/firmware/fdt`, read on Android as root, e.g.
+`adb exec-out su -c 'cat /sys/firmware/fdt' > lk.dtb`; keep it private, it holds the serial
+number); it also runs `fdtget`/`fdtput` (device-tree-compiler), `cpio`, `mke2fs` and `sfdisk` on
+the PC. Both qemu tests use the kernel of section 5 (`out/mainline-build`); `diskroot.sh` needs
+the image of `tools/netroot/qemu/run.sh` first.
 
 The boot menu's own unit tests are described in the titan2-boot README (`make test`, `make qemu`).
 

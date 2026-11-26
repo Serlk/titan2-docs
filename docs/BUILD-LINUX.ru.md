@@ -34,14 +34,18 @@
 ## 2. Что нужно на ПК
 
 - ПК с Linux (x86_64) и **Docker** (ядро, утилиты образов и пакеты собираются в контейнерах).
-  Пакеты собираются под aarch64 в эмуляции: наши aports и Mesa — в контейнерах `alpine` arm64,
-  для них нужна поддержка qemu-user binfmt для aarch64 (например, пакет `qemu-user-static`; на ПК
-  с arm64 ничего не нужно), libcamera — с ядром хоста 6.7 или новее.
+  Пакеты собираются под aarch64 в эмуляции: наши aports, Android Translation Layer и libcamera
+  регистрируют qemu-aarch64 в собственном binfmt_misc пространства имён пользователя внутри
+  своего контейнера (ядро хоста 6.7 или новее, на ПК ничего ставить и регистрировать не нужно);
+  только Mesa собирается в контейнере `alpine` arm64 (`docker --platform linux/arm64`), и для неё
+  на ПК нужна поддержка qemu-user binfmt для aarch64 (например, пакет `qemu-user-static`; на ПК с
+  arm64 ничего не нужно).
 - `git`, `ssh`, `adb` и `fastboot` (Android platform-tools), `img2simg` (android-tools, делает
   разреженный `linux.img`), `e2fsprogs` (`e2fsck` для образа корня, `debugfs` для заводских
   файлов), а для извлечения заводских файлов — `lpunpack` (android-tools) и `erofs-utils`
   (`fsck.erofs`).
-- Место на диске: около **30 ГБ** на ядро (тулчейн 3,5 ГБ, исходники, каталог сборки около
+- Место на диске: около **30 ГБ** на ядро (тулчейн: архив LLVM 21.1.8 — 2,0 ГБ, распакованный —
+  11 ГБ, архив потом можно удалить; AOSP clang r574158 — 3,4 ГБ; исходники, каталог сборки около
   8 ГБ) и образ корня (около 4 ГБ); около **60 ГБ** вместе со сборкой Mesa и libcamera.
 - Время: ядро — 20–60 минут (по умолчанию `JOBS=4`); Mesa в эмуляции — часы.
 
@@ -90,16 +94,24 @@ echo "b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b  toolchai
 mkdir -p toolchains/llvm-21.1.8
 tar -xJf toolchains/LLVM-21.1.8-Linux-X64.tar.xz -C toolchains/llvm-21.1.8 --strip-components=1
 toolchains/llvm-21.1.8/bin/clang --version        # clang version 21.1.8
-export CLANG_DIR=$PWD/toolchains/llvm-21.1.8      # для scripts/build-mainline.sh
+export CLANG_DIR=$PWD/toolchains/llvm-21.1.8      # его берут все скрипты ниже
 docker build -t titan2-kbuild docker/             # контейнер, которым пользуются все скрипты
-make -C tools CC=$CLANG_DIR/bin/clang             # мелкие статические утилиты
+# мелкие статические утилиты, сборка в том же контейнере
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -v "$CLANG_DIR:/clang:ro" titan2-kbuild \
+    make -C /work/tools CC=/clang/bin/clang
 ```
 
-Выпуск LLVM с GitHub использует системную `libxml2.so.2`: в контейнере она есть (docker/Dockerfile),
-для `make -C tools` на самом ПК поставьте пакет `libxml2` (Debian/Ubuntu — `libxml2`, Fedora — `libxml2`,
-Arch — `libxml2`). Если у вас уже есть готовый clang AOSP **r574158** (им собираем мы, он самодостаточный и `libxml2` не
-требует), положите его в `toolchains/clang-r574158` — тогда `CLANG_DIR` не нужен. На ветке `main`
-репозитория `prebuilts/clang` этой версии больше нет, поэтому скачивать стоит LLVM с GitHub.
+`CLANG_DIR` читают `scripts/build-mainline.sh`, `scripts/make-bootmenu.sh`,
+`scripts/test-bootmenu-qemu.sh`, `tools/initramfs/build.sh` и `tools/mm-titan2/build-aarch64.sh`
+(держите его экспортированным в той оболочке, где собираете). `ld.lld` из выпуска LLVM с GitHub
+требует системную `libxml2.so.2`. Скрипты выше запускают компилятор в контейнере titan2-kbuild,
+где она есть (docker/Dockerfile), так что ПК для них ничего не нужно. Она нужна на ПК только для
+сборок, которые идут на самом ПК: `tools/mm-titan2/build-aarch64.sh` и кросс-сборки из README
+`tools/modemd`, `tools/powerd`, `tools/speechd` (Debian/Ubuntu — пакет `libxml2`; Arch Linux —
+`libxml2-legacy`, в его `libxml2` есть только `libxml2.so.16`). Если у вас уже есть готовый clang
+AOSP **r574158** (им собираем мы, он самодостаточный и `libxml2` не требует), положите его в
+`toolchains/clang-r574158` — тогда `CLANG_DIR` не нужен. На ветке `main` репозитория
+`prebuilts/clang` этой версии больше нет, поэтому скачивать стоит LLVM с GitHub.
 
 ## 5. Ядро
 
@@ -139,6 +151,9 @@ scripts/build-mainline.sh                  # -> out/mainline-build
 ```sh
 cd linux
 git checkout -b titan2-local titan2           # или базовый коммит: git checkout -b titan2-local 8c61a1b594a6f01c75efd5f8c4318f8ec416ae62
+# git am записывает коммитера: если у git на этом ПК ещё нет имени и почты, задайте их для этого дерева
+git config user.email >/dev/null || git config user.email builder@localhost
+git config user.name >/dev/null || git config user.name "titan2 builder"
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch
@@ -174,48 +189,61 @@ e2fsck, …) и проверяет их подписи ключом Alpine из 
 ## 7. Пакеты: свой репозиторий apk (по желанию)
 
 Пакеты, которых нет в Alpine v3.24, собираются в ваш собственный подписанный репозиторий apk
-`out/t2-repo`; сборка образа корня берёт его как `LOCAL_REPO`:
+`out/t2-repo`; сборка образа корня берёт его как `LOCAL_REPO`. Порядок важен: каждый пакет
+собирается с теми, что собраны до него.
 
 ```sh
 scripts/t2-repo.sh keygen                  # один раз: out/t2-repo-keys/t2-repo.rsa(.pub); сохраните
 make -C ../titan2-fingerprint dist; make -C ../titan2-gnss dist     # их архивы исходников
-scripts/t2-repo.sh aport tools/aports/titan2-vendor-runtime \
+scripts/t2-repo.sh aport bionic_translation tools/aports/titan2-vendor-runtime \
+    tools/aports/titan2-sensors \
     ../titan2-fingerprint/aports/titan2-fingerprint \
-    ../titan2-gnss/aports/titan2-gnss ../titan2-gnss/aports/titan2-epo   # -> out/t2-packages
+    ../titan2-gnss/aports/titan2-gnss ../titan2-gnss/aports/titan2-epo
+                                           # -> out/atl/packages/aports/aarch64 (около 10 минут)
 scripts/build-mesa.sh build                # Mesa 26.3 для GPU (часы) -> out/t2-packages
 scripts/t2-repo.sh build                   # общий подписанный индекс -> out/t2-repo
 scripts/t2-repo.sh list
 ```
 
-`aport` собирает пакеты aarch64 в контейнере `alpine` arm64, поэтому на ПК нужна поддержка
-qemu-user binfmt для aarch64 (например, пакет `qemu-user-static` вашего дистрибутива). Образ
-доверяет открытому ключу `out/t2-repo/t2-repo.rsa.pub`; сохраните пару ключей, если захотите
-потом обновлять пакеты на телефоне.
+`aport` собирает пакеты aarch64 через `scripts/build-atl.sh build`, в эмуляции в контейнере
+`alpine:3.24` (ядро хоста 6.7 или новее, см. раздел 2), и подписывает их вашим ключом.
+`bionic_translation` — это aport Alpine на закреплённом коммите с нашими патчами 0001–0008 из
+`tools/titan2-vendor-runtime/patches/bionic_translation`; скрипт сам поднимает его pkgrel до 108,
+ровно до той версии (`0_git20260317-r108`), от которой зависят titan2-vendor-runtime,
+titan2-fingerprint и titan2-gnss. sha512 локальных архивов исходников вписываются в APKBUILD при
+сборке (вручную это `abuild checksum`). Ненужные вам части из списка можно убрать;
+`titan2-sensors` (калибровка хаба датчиков, tools/sensors) пригодится всем, и образ корня ставит
+его всякий раз, когда он есть в `LOCAL_REPO`.
+
+`scripts/t2-repo.sh build` при каждом вызове делает индекс заново. По умолчанию он берёт
+`out/t2-packages`, `out/atl/packages/aports/aarch64` и `out/libcamera/packages/aports/aarch64`;
+любой другой каталог передаётся в `EXTRA_APK_DIRS`, причём все сразу, в одном вызове. Запускайте
+его снова после каждой сборки пакетов. Образ доверяет открытому ключу
+`out/t2-repo/t2-repo.rsa.pub`; сохраните пару ключей, если захотите потом обновлять пакеты на
+телефоне.
 
 - **Камера**: `scripts/build-libcamera.sh build` из titan2-camera собирает libcamera с патчами
   (часы в эмуляции, ядро хоста 6.7 или новее). Подпишите тем же ключом и положите результат внутрь
-  titan2-tools, чтобы `t2-repo.sh build` его проиндексировал:
+  titan2-tools, где его найдёт `t2-repo.sh build`:
 
   ```sh
   (cd ../titan2-camera && TITAN2_TOOLS=../titan2-tools KEYS=../titan2-tools/out/t2-repo-keys \
       OUT=../titan2-tools/out/libcamera scripts/build-libcamera.sh build)
-  EXTRA_APK_DIRS=out/libcamera/packages/aports/aarch64 scripts/t2-repo.sh build
+  scripts/t2-repo.sh build
   ```
 
-- **Отпечатку и GNSS** нужен ещё `bionic_translation` с патчами из
-  `tools/titan2-vendor-runtime/patches/bionic_translation` (см. тамошний README): соберите его из
-  aport Alpine с этими патчами и добавьте файлы `.apk` через `EXTRA_APK_DIRS=`, как выше.
-  Нужны все восемь патчей (0001–0008) и `pkgrel=108` (100 + число патчей): пакеты отпечатка и
-  GNSS зависят ровно от `bionic_translation=0_git20260317-r108`.
+- **Отпечатку и GNSS** нужны `titan2-vendor-runtime` и `bionic_translation` с патчами: оба есть
+  в строке `aport` выше, раньше них.
 - **Android-приложения (ATL)**: `scripts/build-atl.sh` собирает Android Translation Layer с
-  нашими патчами и пакеты его инструментов; шаги — в `tools/atl/README.md` titan2-tools (раздел
-  «Build»). Образ корня берёт их с `ATL=1` (раздел 8).
+  нашими патчами и пакеты его инструментов, подписывая их тем же ключом; шаги — в
+  `tools/atl/README.md` titan2-tools (раздел «Build»). Образ корня берёт их с `ATL=1` (раздел 8).
 - **Mesa**: в Alpine v3.24 нет Mesa с поддержкой Mali-G615 телефона (Valhall v11). Mesa 26.3.0 —
   первый выпуск с G615. `scripts/build-mesa.sh build` собирает её из aport Alpine (закреплённый
   коммит, архив Mesa сверяется с его sha512) с `tools/mesa/APKBUILD.diff` (только panfrost/panvk
-  и программный запасной путь) и `patches/mesa/*.patch` в контейнере `alpine:3.24` arm64:
-  несколько часов в эмуляции и около 25 ГБ на диске. Пакеты подписываются вашим ключом
-  `out/t2-repo-keys/t2-repo.rsa` (создаётся, если его нет) и копируются в
+  и программный запасной путь) и `patches/mesa/*.patch` в контейнере arm64 (локальный образ
+  `titan2-alpine-arm64:3.24`, сделанный из `alpine:3.24`; сам тег `alpine:3.24` остаётся образом
+  вашего ПК): несколько часов в эмуляции и около 25 ГБ на диске. Пакеты подписываются вашим
+  ключом `out/t2-repo-keys/t2-repo.rsa` (создаётся, если его нет) и копируются в
   `out/t2-packages/aarch64`, поэтому `t2-repo.sh build` их индексирует; сборка образа затем
   обновит пакеты Mesa из `LOCAL_REPO`. Без этого шага рабочий стол рисуется процессором
   (llvmpipe). `scripts/build-mesa.sh fetch` только скачивает и готовит исходники, чтобы сначала
@@ -244,14 +272,15 @@ initramfs, все DTB и `/boot/extlinux/extlinux.conf` с пунктом на �
 |---|---|
 | `KO=out/mainline-build` | какую сборку ядра ставить |
 | `SIZE=8G` | размер ext4 до растяжения на весь раздел на телефоне |
-| `VARIANTS="all all-fb full"` | для каких вариантов DT делать пункты, в порядке меню (по умолчанию `all`, `all-fb`, `full`, затем остальные собранные) |
+| `VARIANTS="all all-fb full"` | для каких вариантов DT делать пункты, в порядке меню (по умолчанию `all`, `all-fb`, `full`, затем остальные собранные). Список «Linux partition» в меню показывает первые 24 пункта (меню старше 2026-11-12 — 12); у ядра со всеми сериями больше 20 вариантов, поэтому держите нужные первыми (порядок по умолчанию так и делает) или перечислите только их |
 | `DEFAULT=all` | пункт по умолчанию в `/boot/extlinux/extlinux.conf` (метки — имена вариантов) |
 | `GFX=1` (по умолчанию) | графика: niri, foot, alacritty, rofi, мост Xwayland, weston/cage для проверок, iio-sensor-proxy, BlueZ |
 | `LOCAL_REPO=out/t2-repo` | ваш репозиторий пакетов; его Mesa (а с `CAMERA=1` и libcamera) заменяют пакеты Alpine |
 | `CAMERA=1 CAMERA_DIR=../titan2-camera` | камера: libcamera, PipeWire + WirePlumber, порталы, GNOME Snapshot, qcam (нужны наша libcamera в `LOCAL_REPO` и ядро с серией камеры) |
-| `FP=1 FP_DIR=../titan2-fingerprint` | пакеты отпечатка (нужны они, `titan2-vendor-runtime` и `bionic_translation` в `LOCAL_REPO`) |
+| `FP=1 FP_DIR=../titan2-fingerprint` | пакеты отпечатка (нужны они, `titan2-vendor-runtime` и `bionic_translation` в `LOCAL_REPO`). Подпакет PAM для экрана блокировки `titan2-fingerprint-pam` с `FP=1` не ставится: он заменяет `/etc/pam.d/passwd` и нужен экрану блокировки, который им пользуется; добавить — `EXTRA_PKGS=titan2-fingerprint-pam` |
 | `GNSS=1 GNSS_DIR=../titan2-gnss` | пакеты GNSS, GeoClue (требования как у `FP=1`) |
 | `ATL=1` | стек Android Translation Layer и его инструменты (нужны в `LOCAL_REPO`, см. раздел 7) |
+| `SENSORS=0` | без `titan2-sensors`, который иначе ставится, если он есть в `LOCAL_REPO` |
 | `EXTRA_PKGS="..."` | дополнительные пакеты Alpine; в примере выше — то, что нужно модему, звонкам и звуку |
 | `AUTHORIZED_KEYS=<файл>` | ключи SSH для root (см. раздел 6) |
 | `REUSE=1` | взять уже собранный образ Alpine, пересобрать только `/boot` |
@@ -297,6 +326,7 @@ Fastboot, Recovery, Reboot.
 | `NO_LINUX=1` | меню только с Android |
 | `CMDLINE` | командная строка ядра запасных пунктов |
 | `OUT=out/bootmenu` | каталог результата |
+| `CLANG_DIR` | тулчейн из раздела 4 (меню собирается в контейнере titan2-kbuild) |
 
 Recovery (TWRP), зарядка выключенного телефона и загрузка по будильнику меню не показывают и
 всегда запускают ядро Android, поэтому от Linux-части не зависят.
@@ -319,11 +349,22 @@ Recovery (TWRP), зарядка выключенного телефона и з�
 
 ## 11. Проверки без телефона
 
+Они идут без телефона, но двум из них нужны файлы с телефона или из прошлых шагов:
+
 ```sh
 scripts/test-gpt-carve.sh           # переразметка на образе с разметкой GPT Titan 2
-scripts/test-bootmenu-qemu.sh       # меню загрузки в qemu (Android, Linux, recovery, пункты с диска)
+ANDROID_BOOT=backup/<дата>-pre-linux/boot_a.img LK_FDT=<FDT LK вашего телефона> \
+    scripts/test-bootmenu-qemu.sh   # меню загрузки в qemu (Android, Linux, recovery, пункты с диска)
+tools/netroot/qemu/run.sh           # образ Alpine для qemu (out/netroot/qemu-rootfs.img)
 tools/initramfs/qemu/diskroot.sh    # корень на разделе, блокировка read-only, попытки записи от root
 ```
+
+`test-bootmenu-qemu.sh` нужны ваш образ `boot_a` из Android (резервная копия из шага 2
+INSTALL-LINUX.ru.md) и FDT, который LK передаёт ядру (`/sys/firmware/fdt`, читается в Android от
+root, например `adb exec-out su -c 'cat /sys/firmware/fdt' > lk.dtb`; держите его у себя, в нём
+серийный номер); ещё он запускает на ПК `fdtget`/`fdtput` (device-tree-compiler), `cpio`,
+`mke2fs` и `sfdisk`. Обе проверки в qemu берут ядро из раздела 5 (`out/mainline-build`);
+`diskroot.sh` сначала нужен образ от `tools/netroot/qemu/run.sh`.
 
 Собственные тесты меню описаны в README titan2-boot (`make test`, `make qemu`).
 
