@@ -4,7 +4,7 @@
 [Русская версия](STATUS.ru.md) · Installing: [INSTALL-LINUX.md](INSTALL-LINUX.md) ·
 Building: [BUILD-LINUX.md](BUILD-LINUX.md)
 
-State of **2026-11-26**: kernel 7.2 (titan2-linux, branch `titan2`), DT variant `all`, Alpine
+State of **2026-11-27**: kernel 7.2 (titan2-linux, branch `titan2`), DT variant `all`, Alpine
 v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Android side).
 "Works" means it was used on that phone; it does not mean it was tested in every situation.
 
@@ -37,7 +37,7 @@ v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Andro
 |---|---|---|
 | Main display | **Works** | 1440x1440 command-mode DSI panel with mediatek-drm, backlight, on/off (DPMS). The display now works behind the IOMMU from the first frame and the display power domain is switched off in sleep, with the picture back after waking; `all-fb` keeps the bootloader framebuffer as a fallback |
 | GPU | **Works** | Mali-G615 with panthor; hardware rendering (OpenGL ES with panfrost, Vulkan with panvk) needs our Mesa 26.3 build from titan2-tools (`scripts/build-mesa.sh`; 26.3 is the first Mesa release with this GPU); without it, CPU rendering (llvmpipe). Smoother frames by default: a GPU frequency floor, in-fences for niri (`syncobj`), GTK 4 on Vulkan (panvk) with OpenGL ES as the fallback |
-| Keyboard, touchscreen, keyboard touchpad | **Works** | Sym and Fn reach Wayland as KEY_PROG3/KEY_PROG4; no Esc key on the hardware |
+| Keyboard, touchscreen, keyboard touchpad | **Works** | Sym and Fn reach Wayland as KEY_PROG3/KEY_PROG4; no Esc key on the hardware. Keyboard backlight: LED `white:kbd_backlight` (brightness 0-100, 0 switches the PWM and its clocks off) |
 | Buttons, vibration | **Works** | power, volume, side keys; vibration motor |
 | Loudspeaker, earpiece, microphone | **Works** | loudspeaker needs `frsm-spk1.bin` from your phone (INSTALL-LINUX.md section 9); earpiece and microphone are used in calls |
 | Headset over USB-C | **Not yet** | |
@@ -50,7 +50,7 @@ v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Andro
 |---|---|---|
 | Battery level | **Works** | SH366100 fuel gauge: percentage, current, voltage, temperature |
 | Charging | **Works** | USB PD chargers (9 V contract, up to 1.5 A input) and USB-A chargers, PC ports with BC1.2 detection; up to 2.05 A into the battery with a charge voltage of 4.45 V, the factory values (DT `all`); charging also in sleep (500 mA). Battery temperature window 5-45 °C with a reduced current below 15 °C |
-| Sleep (s2idle) | **Partly** | enters and resumes reliably, wakes on RTC alarm, modem and Wi-Fi; `t2-powerd` puts the phone to sleep and wakes it. On the development kernel the deepest state (26 MHz clock and vcore off) is reached for about 90 % of the sleep time; part of the kernel work for it (the sleep-controller defaults and clock gating) is not published yet, so with the published kernel expect the higher sleep current of before (about 80 mA) |
+| Sleep (s2idle) | **Partly** | enters and resumes reliably, wakes on RTC alarm, modem and Wi-Fi; `t2-powerd` puts the phone to sleep and wakes it. Since 2026-11-27 the published kernel has the deep-sleep defaults (suspend through the system-suspend path, unused clocks gated, unused PLLs off): in a first, short test (seven sleeps) the deepest state (26 MHz clock and vcore off) was reached for 74-83 % of the sleep time, with no aborted suspend. Short test only; the standby current with this kernel has not been measured yet |
 | Battery guard | **Not tested** | `t2-powerd` runs hooks at 15 % and 5 % and powers the phone off at 2 % (after two readings in a row) while discharging; tested on a PC with a simulated battery only |
 | CPU frequency and thermal | **Works** | eight cores up to 2.5 GHz, thermal zones, CPU idle states |
 
@@ -58,8 +58,8 @@ v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Andro
 
 | function | state | notes |
 |---|---|---|
-| Accelerometer, light, proximity | **Works** | through the sensor hub and iio-sensor-proxy (`monitor-sensor`); calibration not applied (light values are uncalibrated). Screen rotation follows the accelerometer; automatic brightness works but its curve still needs tuning; the screen turns off at the ear during calls |
-| Cameras | **Works** ([titan2-camera](https://github.com/Serlk/titan2-camera)) | all three (IMX766, Hi-847, S5KGD1SP); photos with GNOME Snapshot, qcam, `cam`, contrast autofocus on both rear cameras; the GPU software ISP is the default and keeps 1080p at 30 fps; Snapshot records H.264/MP4 1080p30 with sound through the software encoder (the one-minute acceptance run is still open). No hardware video encoder yet; the hardware ISP is kernel work in development: the replay driver delivers colour frames, but with the settings frozen in a captured request (no 3A, no auto exposure, no libcamera integration); you can reproduce the frames with dumps captured on your own phone (titan2-camera README, "Hardware ISP replay") |
+| Accelerometer, light, proximity | **Works** | through the sensor hub and iio-sensor-proxy (`monitor-sensor`); the calibration records of the Android install are loaded into the hub at boot (titan2-tools package `titan2-sensors`: gyroscope, accelerometer and magnetometer corrected; values the hub learns are kept on Linux, the Android partition is only read). Screen rotation follows the accelerometer; automatic brightness works but its curve still needs tuning; the screen turns off at the ear during calls |
+| Cameras | **Works** ([titan2-camera](https://github.com/Serlk/titan2-camera)) | all three (IMX766, Hi-847, S5KGD1SP); photos with GNOME Snapshot, qcam, `cam`, contrast autofocus on both rear cameras; the GPU software ISP is the default and keeps 1080p at 30 fps; Snapshot records H.264/MP4 1080p30 with sound through the software encoder (the one-minute acceptance run is still open). The camera kernel series carries streaming fixes of the JPEG encoder (MJPEG), not tested yet. No hardware video encoder yet; with request dumps captured on your own phone the main camera also runs through the hardware ISP in libcamera (auto exposure, about 28 fps, GNOME Snapshot), but every ISP setting (colour, white balance) is frozen in the captured request (titan2-camera README, "Hardware ISP replay") |
 | GNSS | **Works** ([titan2-gnss](https://github.com/Serlk/titan2-gnss)) | fixes with many satellites, position through GeoClue, A-GPS data download. Time to first fix not measured; the speed value was wrong in the last test |
 | Fingerprint | **Partly** ([titan2-fingerprint](https://github.com/Serlk/titan2-fingerprint)) | the TEE and the HALs run; with the patched bionic_translation (r108) a touch reaches the HAL, enrollment completes and enrolled fingers match. The daemon keeps one HAL session and one authentication across touches and follows the sensor's lockout; an optional PAM package gives lock-screen stacks (PIN = account password with faillock, fingerprint through fprintd). These newer parts are tested on a PC against a simulated HAL; acceptance on the phone is still open |
 | Hardware video decode/encode | **Not yet** | |
@@ -76,10 +76,14 @@ v3.24, tested on one phone (Titan 2, firmware V01.00.14, crDroid 16 as the Andro
 
 ## Known issues
 
-- Sleep current with the published kernel about 80 mA (see above): expect a much shorter standby
-  time than on Android until the remaining sleep work is published.
-- After a failed modem start or a modem exception, the modem stays off until `rc-service t2-modem
-  restart` or a reboot (automatic recovery is not published yet).
+- Deep sleep with the new kernel: short test only, the standby current has not been measured yet
+  (see above).
+- GNSS: after boot, the first start of the location engine service can loop on a chipset check
+  and never open its socket; a second start (`rc-service t2-mnld restart`) works. Seen on several
+  boots; being investigated.
+- After a modem exception the kernel now powers the modem off and reports it (uevent
+  `MODEM_STATE=exception`; not tested yet: no exception has happened with this kernel), but the automatic restart in user space is not published yet: after
+  a failed modem start or an exception, `rc-service t2-modem restart` or a reboot brings it back.
 - SMS: messages to SIM 2 are not read.
 - Bluetooth driver not loaded automatically; Bluetooth and Wi-Fi together at boot are not
   verified.

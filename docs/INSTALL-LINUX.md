@@ -459,8 +459,9 @@ registration; mobile data needs the right APN.
 **TWRP starts again and again.** TWRP clears the recovery flag 10-20 s after it starts; do not
 reboot it earlier. Otherwise TWRP, Reboot, System.
 
-**The battery drains in sleep.** Known: sleep works but draws about 80 mA, see
-[STATUS.md](STATUS.md).
+**The battery drains in sleep.** The deep-sleep work is in the published kernel since 2026-11-27;
+its standby current has not been measured yet, see [STATUS.md](STATUS.md). Check that you run a
+kernel built from the current `titan2` branch.
 
 **Something is wrong inside Linux.** Do not try to repair Android from Linux (it cannot write
 there anyway). Reboot (`t2-reboot bootloader` gives you fastboot) and use Android or TWRP.

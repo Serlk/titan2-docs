@@ -132,13 +132,13 @@ scripts/build-mainline.sh                  # -> out/mainline-build
 
 Камеры, отпечатка и GNSS в titan2-linux нет. Каждая часть живёт в своём репозитории, где её
 ядерная часть — серия патчей поверх ветки `titan2` (`kernel/patches/*.patch`, сделана
-`git format-patch` на коммите `titan2` `035b459a3c6cc246eff2c9557ec8b0c78a3292a7`) и фрагмент конфига (`kernel/<имя>.config`);
+`git format-patch` на коммите `titan2` `8c61a1b594a6f01c75efd5f8c4318f8ec416ae62`) и фрагмент конфига (`kernel/<имя>.config`);
 подробности — в её `kernel/README.md`. Наложите серии на локальную ветку вашего `titan2` и
 передайте фрагменты сборке:
 
 ```sh
 cd linux
-git checkout -b titan2-local titan2           # или базовый коммит: git checkout -b titan2-local 035b459a3c6cc246eff2c9557ec8b0c78a3292a7
+git checkout -b titan2-local titan2           # или базовый коммит: git checkout -b titan2-local 8c61a1b594a6f01c75efd5f8c4318f8ec416ae62
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch

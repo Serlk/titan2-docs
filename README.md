@@ -19,10 +19,10 @@ never modified.
   updates, files from your own phone, modem and calls, optional parts, going back,
   troubleshooting
 
-In short (2026-11-26): VoLTE calls on both SIMs (also taken while asleep), SMS, LTE data, Wi-Fi,
-the display with the GPU, charging, sensors, cameras (photos and 1080p30 video) and GNSS work;
-sleep works, but the deep-sleep kernel work is not published yet, so the published kernel still
-draws about 80 mA asleep; fingerprint enrollment and matching work, the rest of it is in
+In short (2026-11-27): VoLTE calls on both SIMs (also taken while asleep), SMS, LTE data, Wi-Fi,
+the display with the GPU, charging, sensors (with their calibration), the keyboard backlight,
+cameras (photos and 1080p30 video) and GNSS work; deep sleep is in the published kernel now (its
+standby current is not measured yet); fingerprint enrollment and matching work, the rest of it is in
 progress; Android apps through ATL are experimental. A desktop environment of our own is being
 developed and is not published.
 

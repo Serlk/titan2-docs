@@ -133,13 +133,13 @@ that moment), and give parallel builds their own `O=` directories.
 
 Camera, fingerprint and GNSS are not in titan2-linux. Each lives in its own repository, which
 carries its kernel part as a patch series against the `titan2` branch (`kernel/patches/*.patch`,
-made with `git format-patch` on `titan2` commit `035b459a3c6cc246eff2c9557ec8b0c78a3292a7`) and a config fragment
+made with `git format-patch` on `titan2` commit `8c61a1b594a6f01c75efd5f8c4318f8ec416ae62`) and a config fragment
 (`kernel/<name>.config`); its `kernel/README.md` has the details. Apply the series on a local
 branch of your `titan2` checkout and pass the fragments to the build:
 
 ```sh
 cd linux
-git checkout -b titan2-local titan2           # or the base commit: git checkout -b titan2-local 035b459a3c6cc246eff2c9557ec8b0c78a3292a7
+git checkout -b titan2-local titan2           # or the base commit: git checkout -b titan2-local 8c61a1b594a6f01c75efd5f8c4318f8ec416ae62
 git am ../../titan2-camera/kernel/patches/*.patch
 git am ../../titan2-fingerprint/kernel/patches/*.patch
 git am ../../titan2-gnss/kernel/patches/*.patch
